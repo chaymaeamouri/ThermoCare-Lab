@@ -1,0 +1,73 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: thermocare-web
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DJANGO_DB_PATH: /app/data/db.sqlite3
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-False}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-thermocare-docker-change-me-in-production-key-2026}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-127.0.0.1,localhost,web}
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: 1883
+      RUN_MIGRATIONS: "1"
+    volumes:
+      - sqlite_data:/app/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/login/', timeout=5)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: thermocare-mosquitto
+    restart: unless-stopped
+    ports:
+      - "${MQTT_PORT:-1883}:1883"
+    volumes:
+      - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+
+  mqtt_subscriber:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: thermocare-mqtt-subscriber
+    restart: unless-stopped
+    command: ["python", "manage.py", "run_mqtt_subscriber"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DJANGO_DB_PATH: /app/data/db.sqlite3
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-False}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-thermocare-docker-change-me-in-production-key-2026}
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: 1883
+      RUN_MIGRATIONS: "0"
+    depends_on:
+      web:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    volumes:
+      - sqlite_data:/app/data
+
+volumes:
+  sqlite_data:
+  mosquitto_data:

@@ -1,0 +1,262 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ThermoCare Lab — Suivi</title>
+    <link rel="stylesheet" href="{% static 'DHT/css/dashboard.css' %}">
+    <script>
+        (function () {
+            if (localStorage.getItem("cryoguard-theme") === "dark") {
+                document.documentElement.setAttribute("data-theme", "dark");
+            }
+        })();
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
+    <script src="{% static 'DHT/js/dashboard.js' %}" defer></script>
+</head>
+<body data-user-role="{{ user_role_code }}">
+    {% include "DHT/_topbar.html" %}
+
+    <main class="container">
+        <div id="global-feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+
+        <!-- Bandeau Simulation -->
+        <div id="simulation-banner" class="sim-banner hidden" role="status">
+            <strong>Mode Simulation actif</strong> — Les relevés simulés (20 s = 20 min) sont strictement séparés des données réelles.
+        </div>
+
+        <!-- Barre de contrôle Suivi & Simulation -->
+        <section class="card sim-bar" aria-label="Contrôles et simulation">
+            <div class="sim-info">
+                <span id="sensor-link-badge" class="badge badge-neutral">Capteur hors ligne</span>
+                <span id="sim-status-badge" class="badge badge-neutral">Simulation : OFF</span>
+                <span id="sim-meta-text" class="muted-text">1 relevé / 20 s = 20 min</span>
+            </div>
+
+            <div class="button-row">
+                <label class="control-group">
+                    <span>Source</span>
+                    <select id="source-select" aria-label="Source des données">
+                        <option value="reel">Données réelles</option>
+                        <option value="simulation">Simulation</option>
+                    </select>
+                </label>
+
+                <label class="control-group">
+                    <span>Réfrigérateur</span>
+                    <select id="refrigerator-select" aria-label="Sélectionner un réfrigérateur"></select>
+                </label>
+
+                <label class="control-group">
+                    <span>Période</span>
+                    <select id="range-select" aria-label="Sélectionner une période">
+                        <option value="all" selected>Tout</option>
+                        <option value="1h">1 h</option>
+                        <option value="6h">6 h</option>
+                        <option value="24h">24 h</option>
+                        <option value="7d">7 j</option>
+                        <option value="30d">30 j</option>
+                    </select>
+                </label>
+
+                <button type="button" id="sim-toggle-btn" class="btn btn-primary btn-sm">Activer simulation</button>
+                <button type="button" id="sim-step-btn" class="btn btn-secondary btn-sm">Simuler 1 relevé</button>
+                <button type="button" id="refresh-btn" class="btn btn-outline btn-sm">Actualiser</button>
+                <a href="/admin/DHT/reglages/" class="btn btn-outline btn-sm">Réglages</a>
+            </div>
+        </section>
+
+        <!-- Cartes KPI principales -->
+        <section class="kpi-grid kpi-grid-3" aria-label="Indicateurs principaux">
+            <article class="card kpi-card">
+                <div class="kpi-header">
+                    <span class="kpi-label">Température actuelle</span>
+                    <span id="kpi-temp-badge" class="badge badge-neutral">Aucune donnée</span>
+                </div>
+                <div id="kpi-temp-value" class="kpi-value">-- °C</div>
+                <div id="kpi-temp-range" class="kpi-meta">Plage autorisée : 2.0 °C – 8.0 °C</div>
+                <div id="kpi-temp-age" class="kpi-meta">Il y a --</div>
+                <div id="temp-sparkline" class="sparkline-box" aria-hidden="true"></div>
+                <div class="kpi-actions">
+                    <button type="button" id="toggle-temp-chart-btn" class="btn btn-outline btn-sm">Masquer la courbe</button>
+                </div>
+            </article>
+
+            <article class="card kpi-card">
+                <div class="kpi-header">
+                    <span class="kpi-label">Humidité actuelle</span>
+                    <span id="kpi-sensor-uid" class="badge badge-neutral">Capteur --</span>
+                </div>
+                <div id="kpi-humidity-value" class="kpi-value">-- %</div>
+                <div id="kpi-fridge-name" class="kpi-meta">Réfrigérateur : --</div>
+                <div id="kpi-hum-age" class="kpi-meta">Il y a --</div>
+                <div id="hum-sparkline" class="sparkline-box" aria-hidden="true"></div>
+                <div class="kpi-actions">
+                    <button type="button" id="toggle-hum-chart-btn" class="btn btn-outline btn-sm">Masquer la courbe</button>
+                </div>
+            </article>
+
+            <article class="card kpi-card">
+                <div class="kpi-header">
+                    <span class="kpi-label">Prévision à 15 minutes</span>
+                    <span id="kpi-prediction-badge" class="badge badge-neutral">Prévision indisponible</span>
+                </div>
+                <div id="kpi-prediction-value" class="kpi-value kpi-value-sm">Non disponible</div>
+                <div id="kpi-prediction-meta" class="kpi-meta">Prévision indisponible</div>
+                <div id="kpi-status-meta" class="kpi-meta">État : <strong id="kpi-status-badge">NO_DATA</strong></div>
+                <div class="kpi-ai-note">IA expérimentale · RandomForestRegressor (+15 min)</div>
+            </article>
+        </section>
+
+        <!-- Incident en cours -->
+        <section id="incident-card" class="card incident-section incident-card-ok" aria-label="Incident en cours">
+            <div class="section-header">
+                <h2>Incident en cours</h2>
+                <span id="incident-status-badge" class="badge badge-ok">Aucun incident en cours</span>
+            </div>
+
+            <div id="no-open-incident" class="empty-banner empty-banner-ok">
+                <span>Aucun incident en cours pour cette source. La surveillance est conforme.</span>
+                <a href="{% url 'archivage' %}" class="btn btn-outline btn-sm">Consulter l'archivage</a>
+            </div>
+
+            <div id="open-incident-panel" class="hidden">
+                <div class="incident-metrics">
+                    <div class="metric-item">
+                        <span class="metric-label">Numéro</span>
+                        <strong id="inc-id">#--</strong>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Début</span>
+                        <strong id="inc-opened-at">--</strong>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Durée</span>
+                        <strong id="inc-duration">--:--:--</strong>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">T° min / max</span>
+                        <strong id="inc-minmax">-- / -- °C</strong>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Relevés hors plage</span>
+                        <strong id="inc-count">0</strong>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Gravité</span>
+                        <strong id="inc-criticality">Moins de 5 h</strong>
+                    </div>
+                </div>
+
+                <div class="incident-columns">
+                    <div class="incident-box">
+                        <div class="section-header">
+                            <h3>Accusés de réception</h3>
+                            <span id="ack-progress-badge" class="badge badge-neutral">0/3</span>
+                        </div>
+                        <ul id="ack-role-checklist" class="role-ack-list"></ul>
+                        <form id="ack-form" class="inline-form">
+                            <input
+                                type="text"
+                                id="ack-note-input"
+                                maxlength="255"
+                                placeholder="Note de prise en charge (facultative)"
+                                aria-label="Note de prise en charge"
+                            >
+                            <button type="submit" id="ack-submit-btn" class="btn btn-primary">Confirmer la réception</button>
+                        </form>
+                    </div>
+
+                    <div class="incident-box">
+                        <h3>Commentaires opérateurs</h3>
+                        <form id="comment-form" class="stack-form">
+                            <textarea
+                                id="comment-content-input"
+                                rows="2"
+                                placeholder="Ajouter une observation technique..."
+                                aria-label="Contenu du commentaire"
+                                required
+                            ></textarea>
+                            <button type="submit" class="btn btn-secondary">Envoyer</button>
+                        </form>
+                        <ul id="comment-list" class="history-list"></ul>
+                    </div>
+                </div>
+
+                <div class="incident-box incident-log-box">
+                    <h3>Journal des alertes</h3>
+                    <ul id="alert-log-list" class="history-list"></ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- Courbes Apache ECharts -->
+        <section class="card charts-section" aria-label="Courbes température et humidité">
+            <div class="section-header">
+                <div>
+                    <h2>Courbes Température &amp; Humidité</h2>
+                    <p id="chart-period-label" class="muted-text">Période : Tout</p>
+                </div>
+                <div class="button-row">
+                    <button type="button" id="reset-zoom-btn" class="btn btn-outline btn-sm">Réinitialiser</button>
+                    <button type="button" id="export-png-temp-btn" class="btn btn-outline btn-sm">PNG Température</button>
+                    <button type="button" id="export-png-hum-btn" class="btn btn-outline btn-sm">PNG Humidité</button>
+                    <a id="export-csv-btn" href="/api/measurements/export/csv/" class="btn btn-primary btn-sm">Exporter CSV</a>
+                </div>
+            </div>
+
+            <div id="charts-empty" class="empty-banner hidden">
+                Aucune mesure disponible pour la période et la source sélectionnées.
+            </div>
+
+            <div id="charts-grid" class="charts-grid">
+                <div id="temp-chart-wrapper" class="chart-wrapper">
+                    <h3>Température (°C) — Zone verte 2–8 °C</h3>
+                    <div id="temp-chart" class="chart-canvas"></div>
+                </div>
+                <div id="hum-chart-wrapper" class="chart-wrapper">
+                    <h3>Humidité (%)</h3>
+                    <div id="humidity-chart" class="chart-canvas"></div>
+                </div>
+            </div>
+
+            <div id="chart-stats-bar" class="chart-stats-bar hidden">
+                <span class="stat-pill">Zone visible : <strong id="stat-visible-period">--</strong></span>
+                <span class="stat-pill">Relevés : <strong id="stat-visible-count">0</strong></span>
+                <span class="stat-pill">T° Min : <strong id="stat-temp-min">--</strong></span>
+                <span class="stat-pill">T° Moy : <strong id="stat-temp-avg">--</strong></span>
+                <span class="stat-pill">T° Max : <strong id="stat-temp-max">--</strong></span>
+                <span class="stat-pill">H% Min : <strong id="stat-hum-min">--</strong></span>
+                <span class="stat-pill">H% Moy : <strong id="stat-hum-avg">--</strong></span>
+                <span class="stat-pill">H% Max : <strong id="stat-hum-max">--</strong></span>
+            </div>
+        </section>
+
+        <!-- Historique des relevés -->
+        <section class="card" aria-label="Historique des relevés">
+            <div class="section-header">
+                <h2>Historique des relevés</h2>
+                <span id="measurements-count-label" class="muted-text">0 relevé</span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Date et heure</th>
+                            <th>Température (°C)</th>
+                            <th>Humidité (%)</th>
+                            <th>État</th>
+                        </tr>
+                    </thead>
+                    <tbody id="measurements-table-body">
+                        <tr><td colspan="4" class="empty-cell">Chargement...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

@@ -1,0 +1,147 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ThermoCare Lab — Connexion</title>
+    <link rel="stylesheet" href="{% static 'DHT/css/dashboard.css' %}">
+    <script>
+        (function () {
+            if (localStorage.getItem("cryoguard-theme") === "dark") {
+                document.documentElement.setAttribute("data-theme", "dark");
+            }
+        })();
+    </script>
+</head>
+<body class="login-body">
+    <main class="login-shell">
+        <div class="login-split-card">
+            <aside class="login-hero" aria-label="Présentation ThermoCare Lab">
+                <div class="login-hero-glow" aria-hidden="true"></div>
+                <div class="login-hero-top">
+                    <div class="login-brand-row">
+                        <div class="login-brand-badge" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <h1>ThermoCare Lab</h1>
+                            <p class="login-hero-sub">Plateforme de chaîne du froid médicale</p>
+                        </div>
+                    </div>
+
+                    <div class="login-hero-copy">
+                        <span class="login-pill">
+                            <span class="login-pill-dot" aria-hidden="true"></span>
+                            Surveillance continue 24/7
+                        </span>
+                        <h2>Surveillance de votre chaîne du froid</h2>
+                        <p>Suivez la température et les alertes de votre laboratoire en temps réel.</p>
+                    </div>
+                </div>
+            </aside>
+
+            <section class="login-panel" aria-labelledby="login-page-title">
+                <div class="login-panel-header">
+                    <div>
+                        <h2 id="login-page-title" class="login-title">Connexion opérateur</h2>
+                        <p class="login-panel-desc">Accédez à votre espace de suivi et d'archivage.</p>
+                    </div>
+                    <button
+                        type="button"
+                        id="login-theme-btn"
+                        class="btn btn-outline btn-sm"
+                        aria-label="Basculer le thème"
+                    >
+                        Thème
+                    </button>
+                </div>
+
+                <form method="post" action="{% url 'login' %}" class="stack-form login-form">
+                    {% csrf_token %}
+                    {% if next %}
+                        <input type="hidden" name="next" value="{{ next }}">
+                    {% endif %}
+
+                    <label class="field-label">
+                        <span>Identifiant</span>
+                        <input
+                            type="text"
+                            name="username"
+                            value="{{ username }}"
+                            placeholder="ex. technicien, manager, ceo"
+                            autocomplete="username"
+                            required
+                            autofocus
+                        >
+                    </label>
+
+                    <label class="field-label">
+                        <span>Mot de passe</span>
+                        <div class="login-password-wrap">
+                            <input
+                                type="password"
+                                id="login-password-input"
+                                name="password"
+                                placeholder="Saisissez votre mot de passe"
+                                autocomplete="current-password"
+                                required
+                            >
+                            <button
+                                type="button"
+                                id="toggle-password-btn"
+                                class="login-eye-btn"
+                                aria-label="Afficher ou masquer le mot de passe"
+                            >
+                                Afficher
+                            </button>
+                        </div>
+                    </label>
+
+                    {% if error %}
+                        <div class="form-error" role="alert">{{ error }}</div>
+                    {% endif %}
+
+                    <button type="submit" class="btn btn-primary login-submit-btn">Se connecter</button>
+                </form>
+
+                <div class="login-footer-note">
+                    <span>Accès réservé aux opérateurs autorisés · ThermoCare Lab</span>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        (function () {
+            const themeBtn = document.getElementById("login-theme-btn");
+            const syncLabel = () => {
+                const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+                themeBtn.textContent = isDark ? "Clair" : "Sombre";
+            };
+            syncLabel();
+            themeBtn.addEventListener("click", () => {
+                const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+                if (isDark) {
+                    document.documentElement.removeAttribute("data-theme");
+                    localStorage.setItem("cryoguard-theme", "light");
+                } else {
+                    document.documentElement.setAttribute("data-theme", "dark");
+                    localStorage.setItem("cryoguard-theme", "dark");
+                }
+                syncLabel();
+            });
+
+            const pwdInput = document.getElementById("login-password-input");
+            const eyeBtn = document.getElementById("toggle-password-btn");
+            eyeBtn.addEventListener("click", () => {
+                const hidden = pwdInput.type === "password";
+                pwdInput.type = hidden ? "text" : "password";
+                eyeBtn.textContent = hidden ? "Masquer" : "Afficher";
+            });
+        })();
+    </script>
+</body>
+</html>

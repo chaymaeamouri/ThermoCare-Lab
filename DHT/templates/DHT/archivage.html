@@ -1,0 +1,144 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ThermoCare Lab — Archivage</title>
+    <link rel="stylesheet" href="{% static 'DHT/css/dashboard.css' %}">
+    <script>
+        (function () {
+            if (localStorage.getItem("cryoguard-theme") === "dark") {
+                document.documentElement.setAttribute("data-theme", "dark");
+            }
+        })();
+    </script>
+    <script src="{% static 'DHT/js/archivage.js' %}" defer></script>
+</head>
+<body data-user-role="{{ user_role_code }}">
+    {% include "DHT/_topbar.html" %}
+
+    <main class="container">
+        <div id="global-feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+
+        <!-- Compteurs incidents -->
+        <section class="kpi-grid kpi-grid-3" aria-label="Synthèse archivage">
+            <article class="card kpi-card">
+                <span class="kpi-label">Incidents en cours</span>
+                <div id="arch-open-count" class="kpi-value">0</div>
+            </article>
+            <article class="card kpi-card">
+                <span class="kpi-label">Incidents clôturés / archivés</span>
+                <div id="arch-closed-count" class="kpi-value">0</div>
+            </article>
+            <article class="card kpi-card">
+                <span class="kpi-label">Total incidents</span>
+                <div id="arch-total-count" class="kpi-value">0</div>
+            </article>
+        </section>
+
+        <!-- Liste et filtres -->
+        <section class="card" aria-label="Liste des incidents">
+            <div class="section-header">
+                <h2>Archivage et historique des incidents</h2>
+                <div class="button-row">
+                    <label class="control-group">
+                        <span>Source</span>
+                        <select id="arch-source-filter" aria-label="Filtrer par source">
+                            <option value="">Toutes</option>
+                            <option value="reel">Réel</option>
+                            <option value="simulation">Simulation</option>
+                        </select>
+                    </label>
+                    <label class="control-group">
+                        <span>Filtre</span>
+                        <select id="arch-status-filter" aria-label="Filtrer les incidents">
+                            <option value="">Tous</option>
+                            <option value="CLOSED_ALL">Clôturés</option>
+                            <option value="OPEN">En cours (OPEN)</option>
+                        </select>
+                    </label>
+                    <button type="button" id="arch-refresh-btn" class="btn btn-outline btn-sm">Actualiser</button>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Numéro</th>
+                            <th>Source</th>
+                            <th>Début</th>
+                            <th>Fin</th>
+                            <th>Durée</th>
+                            <th>État</th>
+                            <th>Gravité</th>
+                            <th>Accusés</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="arch-incidents-body">
+                        <tr><td colspan="9" class="empty-cell">Chargement...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Détail d'un incident -->
+            <div id="arch-detail-box" class="incident-detail-box hidden">
+                <div class="section-header">
+                    <h3 id="arch-detail-title">Détail de l'incident</h3>
+                    <button type="button" id="arch-close-detail-btn" class="btn btn-outline btn-sm">Fermer</button>
+                </div>
+
+                <div class="incident-metrics">
+                    <div class="metric-item">
+                        <span class="metric-label">Début</span>
+                        <strong id="arch-det-start">--</strong>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Fin</span>
+                        <strong id="arch-det-end">--</strong>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Durée</span>
+                        <strong id="arch-det-duration">--</strong>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">T° min / max</span>
+                        <strong id="arch-det-minmax">--</strong>
+                    </div>
+                </div>
+
+                <div class="incident-columns">
+                    <div class="incident-box">
+                        <div class="section-header">
+                            <h4>Accusés de réception</h4>
+                            <span id="arch-det-ack-badge" class="badge badge-neutral">0/3</span>
+                        </div>
+                        <ul id="arch-det-ack-list" class="role-ack-list"></ul>
+                    </div>
+
+                    <div class="incident-box">
+                        <h4>Commentaires</h4>
+                        <form id="arch-comment-form" class="stack-form">
+                            <textarea
+                                id="arch-comment-input"
+                                rows="2"
+                                placeholder="Ajouter un commentaire..."
+                                required
+                            ></textarea>
+                            <button type="submit" class="btn btn-secondary btn-sm">Envoyer</button>
+                        </form>
+                        <ul id="arch-det-comment-list" class="history-list"></ul>
+                    </div>
+                </div>
+
+                <div class="incident-box incident-log-box">
+                    <h4>Journal des alertes (envoi, rôle, canal, résultat)</h4>
+                    <ul id="arch-det-alert-list" class="history-list"></ul>
+                </div>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

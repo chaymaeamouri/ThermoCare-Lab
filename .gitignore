@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+db.sqlite3
+db.sqlite3-*
+staticfiles/
+projet_IOT_code.zip

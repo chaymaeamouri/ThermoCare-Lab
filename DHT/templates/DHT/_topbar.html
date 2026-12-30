@@ -1,0 +1,29 @@
+<header class="topbar">
+    <div class="topbar-brand">
+        <div class="brand-mark" aria-hidden="true">TC</div>
+        <div>
+            <h1>ThermoCare Lab</h1>
+            <p class="subtitle">Chaîne du froid médicale (2–8 °C)</p>
+        </div>
+    </div>
+
+    <nav class="topbar-nav" aria-label="Navigation principale">
+        <a href="{% url 'dashboard' %}" class="nav-link {% if active_page == 'suivi' %}nav-link-active{% endif %}">Suivi</a>
+        <a href="{% url 'archivage' %}" class="nav-link {% if active_page == 'archivage' %}nav-link-active{% endif %}">Archivage</a>
+    </nav>
+
+    <div class="topbar-controls">
+        <button type="button" id="theme-toggle-btn" class="btn btn-outline btn-sm" aria-label="Basculer thème clair ou sombre">
+            Thème sombre
+        </button>
+
+        <div class="auth-bar">
+            <span class="user-avatar" aria-hidden="true">{{ user_initial }}</span>
+            <div class="user-meta">
+                <span id="auth-status-text" class="user-name">{{ request.user.username }}</span>
+                <span id="auth-role-badge" class="badge badge-neutral">{{ user_role_label }}</span>
+            </div>
+            <button type="button" id="logout-btn" class="btn btn-outline btn-sm">Déconnexion</button>
+        </div>
+    </div>
+</header>
