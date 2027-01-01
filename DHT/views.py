@@ -18,6 +18,23 @@ def _get_safe_redirect_target(request, fallback="dashboard"):
     return fallback
 
 
+def _has_explicit_operator_role(user):
+    return (
+        Operateur.objects.filter(user=user).exists()
+        or user.groups.filter(
+            name__in=(RoleChoices.TECHNICIAN, RoleChoices.MANAGER, RoleChoices.CEO)
+        ).exists()
+    )
+
+
+def _get_default_login_target(user):
+    if (
+        getattr(user, "is_superuser", False) or getattr(user, "is_staff", False)
+    ) and not _has_explicit_operator_role(user):
+        return "admin:index"
+    return "dashboard"
+
+
 def _build_user_context(user):
     role_code = resolve_user_role(user)
     role_labels = {
@@ -25,13 +42,7 @@ def _build_user_context(user):
         "MANAGER": "Manager",
         "CEO": "CEO",
     }
-    has_explicit_role = (
-        Operateur.objects.filter(user=user).exists()
-        or user.groups.filter(
-            name__in=(RoleChoices.TECHNICIAN, RoleChoices.MANAGER, RoleChoices.CEO)
-        ).exists()
-    )
-    if getattr(user, "is_superuser", False) and not has_explicit_role:
+    if getattr(user, "is_superuser", False) and not _has_explicit_operator_role(user):
         role_label = "Administrateur"
     else:
         role_label = role_labels.get(role_code, role_code)
@@ -47,7 +58,12 @@ def _build_user_context(user):
 def login_view(request):
     """Affiche et traite la page de connexion dédiée aux opérateurs."""
     if request.user.is_authenticated:
-        return redirect(_get_safe_redirect_target(request))
+        return redirect(
+            _get_safe_redirect_target(
+                request,
+                fallback=_get_default_login_target(request.user),
+            )
+        )
 
     error = ""
     username = ""
@@ -59,7 +75,12 @@ def login_view(request):
         user = authenticate(request, username=username, password=password)
         if user is not None and user.is_active:
             login(request, user)
-            return redirect(_get_safe_redirect_target(request))
+            return redirect(
+                _get_safe_redirect_target(
+                    request,
+                    fallback=_get_default_login_target(user),
+                )
+            )
         error = "Identifiant ou mot de passe invalide."
 
     return render(

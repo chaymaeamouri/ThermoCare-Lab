@@ -1332,6 +1332,27 @@ class DashboardFrontendAndSecurityTests(APITestCase):
         self.assertEqual(arch_resp.status_code, status.HTTP_200_OK)
         self.assertIn("archivage.js", arch_resp.content.decode("utf-8"))
 
+    def test_admin_login_redirects_directly_to_admin(self):
+        User.objects.create_superuser(
+            username="admin_redirect_test",
+            email="admin_redirect@example.com",
+            password="admin-password-123",
+        )
+        admin_login = self.client.post(
+            "/login/",
+            {"username": "admin_redirect_test", "password": "admin-password-123"},
+        )
+        self.assertEqual(admin_login.status_code, status.HTTP_302_FOUND)
+        self.assertEqual(admin_login["Location"], "/admin/")
+
+        already_logged = self.client.get("/login/")
+        self.assertEqual(already_logged.status_code, status.HTTP_302_FOUND)
+        self.assertEqual(already_logged["Location"], "/admin/")
+
+        admin_logout = self.client.post("/admin/logout/")
+        self.assertEqual(admin_logout.status_code, status.HTTP_302_FOUND)
+        self.assertEqual(admin_logout["Location"], "/login/")
+
     def test_incidents_list_endpoint_returns_acks_and_comments_and_filters(self):
         inc = Incident.objects.create(
             refrigerator=self.frigo,

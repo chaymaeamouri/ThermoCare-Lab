@@ -144,34 +144,81 @@
         const container = document.getElementById(containerId);
         if (!container) return;
         container.innerHTML = "";
-        if (!values || values.length < 2) {
+        if (!values || values.length === 0) {
             return;
         }
         const slice = values.slice(-24);
-        const min = Math.min(...slice);
-        const max = Math.max(...slice);
-        const span = max - min || 1;
         const width = 220;
-        const height = 40;
-        const points = slice
-            .map((val, idx) => {
-                const x = (idx / (slice.length - 1)) * width;
-                const y = height - 4 - ((val - min) / span) * (height - 8);
-                return `${x.toFixed(1)},${y.toFixed(1)}`;
-            })
-            .join(" ");
-
-        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        const height = 42;
+        const padY = 5;
+        const svgNS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(svgNS, "svg");
         svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
         svg.setAttribute("preserveAspectRatio", "none");
         svg.setAttribute("class", "sparkline-svg");
 
-        const poly = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
-        poly.setAttribute("fill", "none");
-        poly.setAttribute("stroke", color);
-        poly.setAttribute("stroke-width", "2.2");
-        poly.setAttribute("points", points);
-        svg.appendChild(poly);
+        const gradId = `spark-grad-${containerId}`;
+        const defs = document.createElementNS(svgNS, "defs");
+        const grad = document.createElementNS(svgNS, "linearGradient");
+        grad.setAttribute("id", gradId);
+        grad.setAttribute("x1", "0%");
+        grad.setAttribute("y1", "0%");
+        grad.setAttribute("x2", "0%");
+        grad.setAttribute("y2", "100%");
+        const s1 = document.createElementNS(svgNS, "stop");
+        s1.setAttribute("offset", "0%");
+        s1.setAttribute("stop-color", color);
+        s1.setAttribute("stop-opacity", "0.28");
+        const s2 = document.createElementNS(svgNS, "stop");
+        s2.setAttribute("offset", "100%");
+        s2.setAttribute("stop-color", color);
+        s2.setAttribute("stop-opacity", "0.02");
+        grad.appendChild(s1);
+        grad.appendChild(s2);
+        defs.appendChild(grad);
+        svg.appendChild(defs);
+
+        const min = Math.min(...slice);
+        const max = Math.max(...slice);
+        const span = max - min || 1;
+        const coords = slice.map((val, idx) => {
+            const x = slice.length === 1 ? width / 2 : (idx / (slice.length - 1)) * (width - 8) + 4;
+            const y =
+                slice.length === 1 || max === min
+                    ? height / 2
+                    : height - padY - ((val - min) / span) * (height - padY * 2);
+            return { x, y };
+        });
+
+        if (coords.length >= 2) {
+            const linePoints = coords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+            const areaPoints = `${coords[0].x.toFixed(1)},${height} ${linePoints} ${coords[coords.length - 1].x.toFixed(1)},${height}`;
+
+            const area = document.createElementNS(svgNS, "polygon");
+            area.setAttribute("fill", `url(#${gradId})`);
+            area.setAttribute("points", areaPoints);
+            svg.appendChild(area);
+
+            const poly = document.createElementNS(svgNS, "polyline");
+            poly.setAttribute("fill", "none");
+            poly.setAttribute("stroke", color);
+            poly.setAttribute("stroke-width", "2.2");
+            poly.setAttribute("stroke-linecap", "round");
+            poly.setAttribute("stroke-linejoin", "round");
+            poly.setAttribute("points", linePoints);
+            svg.appendChild(poly);
+        }
+
+        const lastPt = coords[coords.length - 1];
+        const dot = document.createElementNS(svgNS, "circle");
+        dot.setAttribute("cx", lastPt.x.toFixed(1));
+        dot.setAttribute("cy", lastPt.y.toFixed(1));
+        dot.setAttribute("r", "3.2");
+        dot.setAttribute("fill", color);
+        dot.setAttribute("stroke", "#ffffff");
+        dot.setAttribute("stroke-width", "1.4");
+        svg.appendChild(dot);
+
         container.appendChild(svg);
     }
 
@@ -527,7 +574,39 @@
         );
     }
 
-    function updateVisibleStats(startPct = 0, endPct = 100) {
+    function getChartPalette() {
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        return {
+            isDark,
+            bgExport: isDark ? "#0f172a" : "#ffffff",
+            text: isDark ? "#cbd5e1" : "#334155",
+            mutedText: isDark ? "#94a3b8" : "#64748b",
+            axisLine: isDark ? "#334155" : "#cbd5e1",
+            splitLine: isDark ? "rgba(148, 163, 184, 0.14)" : "rgba(148, 163, 184, 0.25)",
+            tooltipBg: isDark ? "rgba(15, 23, 42, 0.96)" : "rgba(255, 255, 255, 0.97)",
+            tooltipBorder: isDark ? "#334155" : "#cbd5e1",
+            tooltipText: isDark ? "#f1f5f9" : "#0f172a",
+            sliderBg: isDark ? "rgba(30, 41, 59, 0.8)" : "rgba(241, 245, 249, 0.9)",
+            sliderBorder: isDark ? "#334155" : "#cbd5e1",
+            sliderFiller: isDark ? "rgba(34, 163, 199, 0.22)" : "rgba(15, 110, 140, 0.14)",
+            sliderHandle: isDark ? "#38bdf8" : "#0f6e8c",
+            safeAreaBg: isDark ? "rgba(20, 184, 166, 0.14)" : "rgba(16, 185, 129, 0.11)",
+            safeAreaBorder: isDark ? "rgba(45, 212, 191, 0.35)" : "rgba(16, 185, 129, 0.30)",
+            humLine: isDark ? "#60a5fa" : "#2563eb",
+            tempOk: isDark ? "#2dd4bf" : "#0d9488",
+            tempAlert: isDark ? "#f87171" : "#dc2626",
+            limitLine: isDark ? "#f87171" : "#dc2626",
+        };
+    }
+
+    function formatShortAxisTime(msValue) {
+        const d = new Date(msValue);
+        if (Number.isNaN(d.getTime())) return "";
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}\n${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function updateVisibleStats(startPct = 0, endPct = 100, startValMs = null, endValMs = null) {
         const statsBar = document.getElementById("chart-stats-bar");
         const { timestamps, temperatures, humidities } = state.chartSeries;
         if (!statsBar || !timestamps || timestamps.length === 0) {
@@ -535,17 +614,42 @@
             return;
         }
 
-        const n = timestamps.length;
-        const startIdx = Math.max(0, Math.floor((startPct / 100) * (n - 1)));
-        const endIdx = Math.min(n - 1, Math.ceil((endPct / 100) * (n - 1)));
-        const visibleTemps = temperatures.slice(startIdx, endIdx + 1);
-        const visibleHums = humidities.slice(startIdx, endIdx + 1);
-        const visibleTs = timestamps.slice(startIdx, endIdx + 1);
+        const timeValues = timestamps.map((ts) => new Date(ts).getTime());
+        let visibleIndices = [];
 
-        if (visibleTemps.length === 0) {
-            statsBar.classList.add("hidden");
-            return;
+        if (timeValues.length === 1) {
+            visibleIndices = [0];
+        } else if (startValMs !== null && endValMs !== null && !Number.isNaN(startValMs) && !Number.isNaN(endValMs)) {
+            visibleIndices = timeValues.reduce((acc, ms, idx) => {
+                if (ms >= startValMs - 1000 && ms <= endValMs + 1000) acc.push(idx);
+                return acc;
+            }, []);
+        } else {
+            const minMs = Math.min(...timeValues);
+            const maxMs = Math.max(...timeValues);
+            const span = maxMs - minMs;
+            if (span <= 0) {
+                const n = timestamps.length;
+                const sIdx = Math.max(0, Math.floor((startPct / 100) * (n - 1)));
+                const eIdx = Math.min(n - 1, Math.ceil((endPct / 100) * (n - 1)));
+                for (let i = sIdx; i <= eIdx; i += 1) visibleIndices.push(i);
+            } else {
+                const winStart = minMs + (startPct / 100) * span;
+                const winEnd = minMs + (endPct / 100) * span;
+                visibleIndices = timeValues.reduce((acc, ms, idx) => {
+                    if (ms >= winStart - 1000 && ms <= winEnd + 1000) acc.push(idx);
+                    return acc;
+                }, []);
+            }
         }
+
+        if (visibleIndices.length === 0) {
+            visibleIndices = timeValues.map((_, idx) => idx);
+        }
+
+        const visibleTemps = visibleIndices.map((i) => temperatures[i]);
+        const visibleHums = visibleIndices.map((i) => humidities[i]);
+        const visibleTs = visibleIndices.map((i) => timestamps[i]);
 
         const avg = (arr) => arr.reduce((acc, v) => acc + v, 0) / arr.length;
         statsBar.classList.remove("hidden");
@@ -577,25 +681,44 @@
         if (state.showHumChart && state.humidityChart) state.humidityChart.resize();
     }
 
+    function handleChartZoomEvent(evt) {
+        const batch = (evt && evt.batch && evt.batch[0]) || evt || {};
+        const start = batch.start !== undefined ? batch.start : 0;
+        const end = batch.end !== undefined ? batch.end : 100;
+        const startVal = batch.startValue !== undefined ? Number(batch.startValue) : null;
+        const endVal = batch.endValue !== undefined ? Number(batch.endValue) : null;
+        state.zoomStartPct = start;
+        state.zoomEndPct = end;
+        updateVisibleStats(start, end, startVal, endVal);
+    }
+
     function renderCharts(chartData) {
         const emptyBox = document.getElementById("charts-empty");
+        const chartsGrid = document.getElementById("charts-grid");
         const periodLabel = document.getElementById("chart-period-label");
         periodLabel.textContent = `Période : ${RANGE_LABELS[state.range] || state.range}`;
 
         const timestamps = (chartData && chartData.timestamps) || [];
         const temps = (chartData && chartData.temperatures) || [];
         const hums = (chartData && chartData.humidities) || [];
-        const minTemp = chartData && chartData.min_temp !== null ? chartData.min_temp : 2.0;
-        const maxTemp = chartData && chartData.max_temp !== null ? chartData.max_temp : 8.0;
+        const minTemp = chartData && chartData.min_temp !== null ? Number(chartData.min_temp) : 2.0;
+        const maxTemp = chartData && chartData.max_temp !== null ? Number(chartData.max_temp) : 8.0;
 
         state.chartSeries = { timestamps, temperatures: temps, humidities: hums, minTemp, maxTemp };
-        renderSparkline("temp-sparkline", temps, "#0b6b8a");
+        const lastTemp = temps.length ? temps[temps.length - 1] : null;
+        const tempSparkColor =
+            lastTemp !== null && (lastTemp < minTemp || lastTemp > maxTemp) ? "#dc2626" : "#0d9488";
+        renderSparkline("temp-sparkline", temps, tempSparkColor);
         renderSparkline("hum-sparkline", hums, "#2563eb");
 
         const hasData = timestamps.length > 0;
         emptyBox.classList.toggle("hidden", hasData);
+        if (chartsGrid) {
+            chartsGrid.classList.toggle("hidden", !hasData);
+        }
         if (!hasData) {
             updateVisibleStats(0, 100);
+            return;
         }
 
         if (typeof echarts === "undefined") {
@@ -606,62 +729,205 @@
         const humContainer = document.getElementById("humidity-chart");
         if (!state.tempChart) {
             state.tempChart = echarts.init(tempContainer);
-            state.tempChart.on("datazoom", (evt) => {
-                const batch = (evt.batch && evt.batch[0]) || evt;
-                const start = batch.start !== undefined ? batch.start : 0;
-                const end = batch.end !== undefined ? batch.end : 100;
-                state.zoomStartPct = start;
-                state.zoomEndPct = end;
-                updateVisibleStats(start, end);
-            });
+            state.tempChart.on("datazoom", handleChartZoomEvent);
             window.addEventListener("resize", () => state.tempChart && state.tempChart.resize());
         }
         if (!state.humidityChart) {
             state.humidityChart = echarts.init(humContainer);
+            state.humidityChart.on("datazoom", handleChartZoomEvent);
             window.addEventListener("resize", () => state.humidityChart && state.humidityChart.resize());
         }
+        echarts.connect([state.tempChart, state.humidityChart]);
 
-        const labels = timestamps.map((ts) => formatDate(ts));
+        const palette = getChartPalette();
+        const timeMsList = timestamps.map((ts) => new Date(ts).getTime());
+        const tempPoints = timeMsList.map((ms, i) => [ms, temps[i]]);
+        const humPoints = timeMsList.map((ms, i) => [ms, hums[i]]);
+
+        const minMs = Math.min(...timeMsList);
+        const maxMs = Math.max(...timeMsList);
+        const singleOrFlatTime = maxMs - minMs < 1000;
+        const xMin = singleOrFlatTime ? minMs - 15 * 60 * 1000 : undefined;
+        const xMax = singleOrFlatTime ? maxMs + 15 * 60 * 1000 : undefined;
+
+        const yTempMin = Math.floor(Math.min(...temps, minTemp) - 1);
+        const yTempMax = Math.ceil(Math.max(...temps, maxTemp) + 1);
+
+        const rawHumMin = Math.min(...hums);
+        const rawHumMax = Math.max(...hums);
+        let yHumMin = Math.max(0, Math.floor(rawHumMin / 5) * 5 - 5);
+        let yHumMax = Math.min(100, Math.ceil(rawHumMax / 5) * 5 + 5);
+        if (yHumMax - yHumMin < 15) {
+            const mid = (rawHumMin + rawHumMax) / 2;
+            yHumMin = Math.max(0, Math.floor((mid - 8) / 5) * 5);
+            yHumMax = Math.min(100, Math.ceil((mid + 8) / 5) * 5);
+        }
+        const avgHum = hums.reduce((acc, v) => acc + v, 0) / hums.length;
+        const symbolSize = timestamps.length > 50 ? 4 : 7;
+
+        const commonToolbox = {
+            right: 8,
+            top: 0,
+            iconStyle: { borderColor: palette.mutedText },
+            emphasis: { iconStyle: { borderColor: palette.text } },
+            feature: {
+                dataZoom: {
+                    yAxisIndex: "none",
+                    title: { zoom: "Sélectionner une zone", back: "Annuler zoom" },
+                },
+                restore: { title: "Réinitialiser" },
+                saveAsImage: {
+                    title: "PNG",
+                    backgroundColor: palette.bgExport,
+                    pixelRatio: 2,
+                },
+            },
+        };
+
+        const commonDataZoom = [
+            {
+                type: "inside",
+                start: state.zoomStartPct,
+                end: state.zoomEndPct,
+                filterMode: "none",
+            },
+            {
+                type: "slider",
+                start: state.zoomStartPct,
+                end: state.zoomEndPct,
+                bottom: 8,
+                height: 22,
+                borderColor: palette.sliderBorder,
+                backgroundColor: palette.sliderBg,
+                fillerColor: palette.sliderFiller,
+                handleStyle: { color: palette.sliderHandle, borderColor: palette.sliderHandle },
+                textStyle: { color: palette.mutedText, fontSize: 11 },
+                dataBackground: {
+                    lineStyle: { color: palette.mutedText, opacity: 0.35 },
+                    areaStyle: { color: palette.mutedText, opacity: 0.1 },
+                },
+                filterMode: "none",
+            },
+        ];
+
+        const baseXAxis = {
+            type: "time",
+            min: xMin,
+            max: xMax,
+            axisLine: { lineStyle: { color: palette.axisLine } },
+            axisTick: { lineStyle: { color: palette.axisLine } },
+            axisLabel: {
+                color: palette.mutedText,
+                fontSize: 11,
+                hideOverlap: true,
+                formatter: (val) => formatShortAxisTime(val),
+            },
+            splitLine: {
+                show: true,
+                lineStyle: { color: palette.splitLine, type: "dashed" },
+            },
+        };
 
         state.tempChart.setOption(
             {
-                tooltip: { trigger: "axis" },
-                toolbox: {
-                    feature: {
-                        dataZoom: {
-                            yAxisIndex: "none",
-                            title: { zoom: "Sélectionner une zone", back: "Annuler zoom" },
-                        },
-                        restore: { title: "Réinitialiser" },
-                        saveAsImage: { title: "PNG" },
+                animationDuration: 450,
+                tooltip: {
+                    trigger: "axis",
+                    backgroundColor: palette.tooltipBg,
+                    borderColor: palette.tooltipBorder,
+                    borderWidth: 1,
+                    textStyle: { color: palette.tooltipText, fontSize: 12 },
+                    axisPointer: {
+                        type: "cross",
+                        lineStyle: { color: palette.mutedText, type: "dashed" },
+                        crossStyle: { color: palette.mutedText, type: "dashed" },
+                        label: { backgroundColor: "#0f6e8c" },
+                    },
+                    formatter: (params) => {
+                        const pt = params && params[0];
+                        if (!pt || !Array.isArray(pt.value)) return "";
+                        const [ms, val] = pt.value;
+                        const num = Number(val);
+                        const inRange = num >= minTemp && num <= maxTemp;
+                        const statusColor = inRange ? palette.tempOk : palette.tempAlert;
+                        const statusText = inRange ? "Conforme" : "Hors plage";
+                        return [
+                            `<div style="font-weight:600;margin-bottom:4px;">${formatDate(new Date(ms).toISOString())}</div>`,
+                            `<div style="display:flex;align-items:center;gap:8px;">`,
+                            `<span style="display:inline-block;width:9px;height:9px;border-radius:99px;background:${statusColor};"></span>`,
+                            `<span>Température : <strong>${num.toFixed(1)} °C</strong></span>`,
+                            `<span style="font-size:11px;font-weight:700;color:${statusColor};">(${statusText})</span>`,
+                            `</div>`,
+                            `<div style="margin-top:3px;font-size:11px;color:${palette.mutedText};">Plage cible : ${minTemp.toFixed(1)} – ${maxTemp.toFixed(1)} °C</div>`,
+                        ].join("");
                     },
                 },
-                grid: { left: 48, right: 24, top: 42, bottom: 68 },
-                xAxis: { type: "category", data: labels },
-                yAxis: { type: "value", name: "°C", scale: true },
-                dataZoom: [
-                    { type: "inside", start: state.zoomStartPct, end: state.zoomEndPct },
-                    { type: "slider", start: state.zoomStartPct, end: state.zoomEndPct, bottom: 10 },
-                ],
+                toolbox: commonToolbox,
+                grid: { left: 52, right: 24, top: 40, bottom: 72 },
+                xAxis: baseXAxis,
+                yAxis: {
+                    type: "value",
+                    name: "°C",
+                    nameTextStyle: { color: palette.mutedText, fontSize: 11, padding: [0, 8, 0, 0] },
+                    min: yTempMin,
+                    max: yTempMax,
+                    axisLine: { show: false },
+                    axisLabel: { color: palette.mutedText, fontSize: 11, formatter: "{value} °C" },
+                    splitLine: { lineStyle: { color: palette.splitLine, type: "dashed" } },
+                },
+                visualMap: {
+                    show: false,
+                    type: "piecewise",
+                    dimension: 1,
+                    pieces: [
+                        { lt: minTemp, color: palette.tempAlert },
+                        { gte: minTemp, lte: maxTemp, color: palette.tempOk },
+                        { gt: maxTemp, color: palette.tempAlert },
+                    ],
+                },
+                dataZoom: commonDataZoom,
                 series: [
                     {
                         name: "Température (°C)",
                         type: "line",
-                        data: temps,
-                        smooth: false,
-                        symbolSize: 7,
-                        itemStyle: { color: "#0b6b8a" },
+                        data: tempPoints,
+                        smooth: 0.25,
+                        showSymbol: timestamps.length <= 40,
+                        symbol: "circle",
+                        symbolSize,
+                        lineStyle: { width: 2.6 },
+                        emphasis: { focus: "series", scale: 1.5 },
+                        areaStyle: {
+                            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                { offset: 0, color: "rgba(13, 148, 136, 0.20)" },
+                                { offset: 1, color: "rgba(13, 148, 136, 0.01)" },
+                            ]),
+                        },
                         markLine: {
                             silent: true,
-                            lineStyle: { type: "dashed", color: "#c0392b" },
+                            symbol: ["none", "none"],
+                            lineStyle: { type: "dashed", width: 1.5, color: palette.limitLine },
+                            label: {
+                                position: "insideEndTop",
+                                color: palette.limitLine,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                backgroundColor: palette.tooltipBg,
+                                padding: [2, 5],
+                                borderRadius: 4,
+                            },
                             data: [
-                                { yAxis: minTemp, name: "Min" },
-                                { yAxis: maxTemp, name: "Max" },
+                                { yAxis: minTemp, name: `Min ${minTemp.toFixed(1)} °C`, label: { formatter: `Min ${minTemp.toFixed(1)} °C` } },
+                                { yAxis: maxTemp, name: `Max ${maxTemp.toFixed(1)} °C`, label: { formatter: `Max ${maxTemp.toFixed(1)} °C` } },
                             ],
                         },
                         markArea: {
                             silent: true,
-                            itemStyle: { color: "rgba(21, 109, 63, 0.10)" },
+                            itemStyle: {
+                                color: palette.safeAreaBg,
+                                borderColor: palette.safeAreaBorder,
+                                borderWidth: 1,
+                            },
                             data: [[{ yAxis: minTemp }, { yAxis: maxTemp }]],
                         },
                     },
@@ -672,32 +938,79 @@
 
         state.humidityChart.setOption(
             {
-                tooltip: { trigger: "axis" },
-                toolbox: {
-                    feature: {
-                        dataZoom: {
-                            yAxisIndex: "none",
-                            title: { zoom: "Sélectionner une zone", back: "Annuler zoom" },
-                        },
-                        restore: { title: "Réinitialiser" },
-                        saveAsImage: { title: "PNG" },
+                animationDuration: 450,
+                tooltip: {
+                    trigger: "axis",
+                    backgroundColor: palette.tooltipBg,
+                    borderColor: palette.tooltipBorder,
+                    borderWidth: 1,
+                    textStyle: { color: palette.tooltipText, fontSize: 12 },
+                    axisPointer: {
+                        type: "cross",
+                        lineStyle: { color: palette.mutedText, type: "dashed" },
+                        crossStyle: { color: palette.mutedText, type: "dashed" },
+                        label: { backgroundColor: "#2563eb" },
+                    },
+                    formatter: (params) => {
+                        const pt = params && params[0];
+                        if (!pt || !Array.isArray(pt.value)) return "";
+                        const [ms, val] = pt.value;
+                        return [
+                            `<div style="font-weight:600;margin-bottom:4px;">${formatDate(new Date(ms).toISOString())}</div>`,
+                            `<div style="display:flex;align-items:center;gap:8px;">`,
+                            `<span style="display:inline-block;width:9px;height:9px;border-radius:99px;background:${palette.humLine};"></span>`,
+                            `<span>Humidité : <strong>${Number(val).toFixed(1)} %</strong></span>`,
+                            `</div>`,
+                        ].join("");
                     },
                 },
-                grid: { left: 48, right: 24, top: 42, bottom: 68 },
-                xAxis: { type: "category", data: labels },
-                yAxis: { type: "value", name: "%", min: 0, max: 100 },
-                dataZoom: [
-                    { type: "inside", start: state.zoomStartPct, end: state.zoomEndPct },
-                    { type: "slider", start: state.zoomStartPct, end: state.zoomEndPct, bottom: 10 },
-                ],
+                toolbox: commonToolbox,
+                grid: { left: 52, right: 24, top: 40, bottom: 72 },
+                xAxis: baseXAxis,
+                yAxis: {
+                    type: "value",
+                    name: "%",
+                    nameTextStyle: { color: palette.mutedText, fontSize: 11, padding: [0, 8, 0, 0] },
+                    min: yHumMin,
+                    max: yHumMax,
+                    axisLine: { show: false },
+                    axisLabel: { color: palette.mutedText, fontSize: 11, formatter: "{value} %" },
+                    splitLine: { lineStyle: { color: palette.splitLine, type: "dashed" } },
+                },
+                dataZoom: commonDataZoom,
                 series: [
                     {
                         name: "Humidité (%)",
                         type: "line",
-                        data: hums,
-                        smooth: false,
-                        symbolSize: 7,
-                        itemStyle: { color: "#2563eb" },
+                        data: humPoints,
+                        smooth: 0.25,
+                        showSymbol: timestamps.length <= 40,
+                        symbol: "circle",
+                        symbolSize,
+                        itemStyle: { color: palette.humLine },
+                        lineStyle: { width: 2.6, color: palette.humLine },
+                        emphasis: { focus: "series", scale: 1.5 },
+                        areaStyle: {
+                            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                { offset: 0, color: "rgba(37, 99, 235, 0.24)" },
+                                { offset: 1, color: "rgba(37, 99, 235, 0.01)" },
+                            ]),
+                        },
+                        markLine: {
+                            silent: true,
+                            symbol: ["none", "none"],
+                            lineStyle: { type: "dotted", width: 1.4, color: palette.mutedText },
+                            label: {
+                                position: "insideEndTop",
+                                color: palette.mutedText,
+                                fontSize: 11,
+                                backgroundColor: palette.tooltipBg,
+                                padding: [2, 5],
+                                borderRadius: 4,
+                                formatter: `Moy. ${avgHum.toFixed(1)} %`,
+                            },
+                            data: [{ yAxis: avgHum, name: "Moyenne" }],
+                        },
                     },
                 ],
             },
@@ -801,10 +1114,11 @@
             showFeedback("Graphique indisponible pour l'export PNG.", true);
             return;
         }
+        const palette = getChartPalette();
         const dataUrl = chartInstance.getDataURL({
             type: "png",
             pixelRatio: 2,
-            backgroundColor: "#ffffff",
+            backgroundColor: palette.bgExport,
         });
         const link = document.createElement("a");
         link.href = dataUrl;
@@ -824,6 +1138,15 @@
                 localStorage.setItem("cryoguard-theme", "dark");
             }
             applyThemeButtonLabel();
+            if (state.chartSeries.timestamps && state.chartSeries.timestamps.length > 0) {
+                renderCharts({
+                    timestamps: state.chartSeries.timestamps,
+                    temperatures: state.chartSeries.temperatures,
+                    humidities: state.chartSeries.humidities,
+                    min_temp: state.chartSeries.minTemp,
+                    max_temp: state.chartSeries.maxTemp,
+                });
+            }
         });
 
         document.getElementById("source-select").addEventListener("change", (e) => {

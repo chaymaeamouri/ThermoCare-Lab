@@ -213,11 +213,22 @@
 
             <div id="charts-grid" class="charts-grid">
                 <div id="temp-chart-wrapper" class="chart-wrapper">
-                    <h3>Température (°C) — Zone verte 2–8 °C</h3>
+                    <div class="chart-card-head">
+                        <h3>Température (°C)</h3>
+                        <div class="chart-legend-inline">
+                            <span class="legend-chip legend-ok"><span class="legend-dot"></span>Conforme (2–8 °C)</span>
+                            <span class="legend-chip legend-alert"><span class="legend-dot"></span>Hors plage</span>
+                        </div>
+                    </div>
                     <div id="temp-chart" class="chart-canvas"></div>
                 </div>
                 <div id="hum-chart-wrapper" class="chart-wrapper">
-                    <h3>Humidité (%)</h3>
+                    <div class="chart-card-head">
+                        <h3>Humidité relative (%)</h3>
+                        <div class="chart-legend-inline">
+                            <span class="legend-chip legend-hum"><span class="legend-dot"></span>Humidité (%)</span>
+                        </div>
+                    </div>
                     <div id="humidity-chart" class="chart-canvas"></div>
                 </div>
             </div>
